@@ -1,0 +1,54 @@
+{
+  "tools": [
+    {
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "description": "Document path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "delete_doc"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "text": {
+            "description": "Text to return",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "echo"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "limit": {
+            "description": "Maximum number of results",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Search terms",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "search_docs"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "content": [
+    {
+      "text": "{\"at\":\"<ignored>\",\"items\":[{\"id\":1,\"title\":\"Install\"},{\"id\":2,\"title\":\"Usage\"}],\"total\":2}",
+      "type": "text"
+    }
+  ],
+  "isError": false,
+  "structuredContent": {
+    "at": "<ignored>",
+    "items": [
+      {
+        "id": 1,
+        "title": "Install"
+      },
+      {
+        "id": 2,
+        "title": "Usage"
+      }
+    ],
+    "total": 2
+  }
+}

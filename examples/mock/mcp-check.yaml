@@ -1,0 +1,27 @@
+# Runs against the mock server in this repo. CI uses it to test the action.
+server:
+  command: [go, run, ./internal/mock/mockserver]
+  cwd: ../..
+
+budgets:
+  max_total_tokens: 400
+  max_tool_tokens: 150
+
+tests:
+  - name: search finds the install guide
+    tool: search_docs
+    args: { query: install }
+    max_ms: 2000
+    assert:
+      - contains: Install
+      - path: structuredContent.total
+        equals: 2
+    snapshot: true
+    ignore: [structuredContent.at, "content[0].text.at"]
+
+  - name: deleting a missing document fails
+    tool: delete_doc
+    args: { path: nope.md }
+    expect_error: true
+    assert:
+      - contains: no such document

@@ -1,0 +1,43 @@
+name: mcp-check
+description: Contract tests, schema validation and token budgets for MCP servers. No LLM or API key required.
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  config:
+    description: Path to the config file, relative to working-directory
+    default: mcp-check.yaml
+  working-directory:
+    description: Directory to run in
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # Use the runner's Go when there is one, so that the toolchain the job set up
+    # for its own server stays in place.
+    - id: go
+      shell: bash
+      run: if command -v go >/dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.go.outputs.found != 'true'
+      uses: actions/setup-go@v7
+      with:
+        go-version: stable
+        cache: false
+    - name: Build mcp-check
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GOTOOLCHAIN: auto
+        GOWORK: "off"
+        GOFLAGS: ""
+      run: |
+        mkdir -p "$RUNNER_TEMP/mcp-check"
+        go build -C "$ACTION_PATH" -trimpath -buildvcs=false -o "$RUNNER_TEMP/mcp-check/" ./cmd/mcp-check
+    - name: Run mcp-check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: '"$RUNNER_TEMP/mcp-check/mcp-check" run -c "$CONFIG"'
