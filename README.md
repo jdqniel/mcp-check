@@ -2,7 +2,11 @@
 
 [![CI](https://github.com/jdqniel/mcp-check/actions/workflows/ci.yml/badge.svg)](https://github.com/jdqniel/mcp-check/actions/workflows/ci.yml)
 
-Contract tests for stdio [MCP](https://modelcontextprotocol.io) servers. Fail the PR when a tool schema breaks, bloats or slows down. No LLM, no API keys.
+`mcp-check` runs contract tests against stdio [MCP](https://modelcontextprotocol.io) servers in CI. It catches broken tool schemas, token bloat, slow handshakes, and regression bugs in pull requests without calling an LLM or spending API credits.
+
+## Install
+
+Requires Go 1.24 or newer.
 
 ```sh
 go install github.com/jdqniel/mcp-check/cmd/mcp-check@latest
@@ -11,11 +15,13 @@ go install github.com/jdqniel/mcp-check/cmd/mcp-check@latest
 ## Quickstart
 
 ```sh
-mcp-check inspect -- node dist/server.js   # look: tools, token cost, latency
-mcp-check init -- node dist/server.js      # write mcp-check.yaml
-mcp-check run --update-snapshots           # record the baseline; commit .mcp-check/
-mcp-check run                              # check against it
+mcp-check inspect -- node dist/server.js   # inspect tools, token cost, and latency
+mcp-check init -- node dist/server.js      # generate mcp-check.yaml
+mcp-check run --update-snapshots           # record a baseline and commit .mcp-check/
+mcp-check run                              # verify against the baseline
 ```
+
+Example output when a pull request introduces breaking schema changes:
 
 ```console
 $ mcp-check run
@@ -35,7 +41,7 @@ mock-docs 1.0.0
 6 passed, 0 warnings, 1 failed
 ```
 
-Exit codes: `0` all checks passed, `1` a check failed, `2` bad usage or config. `--json` prints the full report.
+`mcp-check` exits with `0` when all checks pass, `1` when a check fails, and `2` on invalid flags or config. Pass `--json` to emit the full report as JSON.
 
 ## GitHub Action
 
@@ -52,17 +58,17 @@ steps:
 
 | Check | Fails when |
 | --- | --- |
-| Handshake | `initialize` fails, or the server doesn't declare `tools` |
-| Tool definitions | `inputSchema` is not valid JSON Schema, or a name or description is missing, malformed or duplicated |
-| Token budget | Tool definitions outgrow `max_total_tokens` or `max_tool_tokens` |
-| Latency | Startup, `tools/list` or a call exceeds its budget |
-| Breaking changes | Compared with the snapshot: a tool or parameter is removed, a parameter becomes required, or a type or enum narrows |
-| Tests | A `tools/call` result doesn't match its assertions or golden snapshot |
-| Clean stdout | The server prints anything but JSON-RPC to stdout |
+| Handshake | `initialize` fails, or the server does not advertise the `tools` capability. |
+| Tool definitions | An `inputSchema` is invalid JSON Schema, or a tool name or description is missing, malformed, or duplicated. |
+| Token budget | The `tools/list` payload exceeds `max_total_tokens` or `max_tool_tokens`. |
+| Latency | Process startup, `tools/list`, or an individual tool call exceeds its millisecond budget. |
+| Breaking changes | A tool or parameter disappears, an optional parameter becomes required, or a type or enum narrows compared with the saved snapshot. |
+| Tests | A `tools/call` result fails an assertion or differs from its golden snapshot. |
+| Clean stdout | The server writes non-JSON-RPC output to stdout. |
 
-Tokens are estimated at 4 characters each: good for budgets, not billing. Breaking-change detection follows nested objects, arrays and local `$ref`s; it does not compare constraints such as `minimum` or `pattern`.
+`mcp-check` estimates token counts at 4 characters per token, which works well for regression budgets even though it is not an exact tokenizer. Breaking-change detection traverses nested objects, arrays, and local `$ref` definitions, but it does not compare numeric or regex constraints such as `minimum` or `pattern`.
 
-## `mcp-check.yaml`
+## Configuration (`mcp-check.yaml`)
 
 ```yaml
 server:
@@ -82,7 +88,7 @@ schema:
   require_param_descriptions: false
   name_pattern: '^[a-zA-Z0-9_-]{1,64}$'
 
-snapshots: .mcp-check     # directory, relative to this file
+snapshots: .mcp-check     # directory relative to this file
 
 tests:
   - name: search finds docs
@@ -90,10 +96,10 @@ tests:
     args: { query: install }
     max_ms: 2000
     assert:
-      - contains: Install                    # no path: the result's text
+      - contains: Install                    # without path, checks the result text
       - path: structuredContent.total
         equals: 2
-      - path: content[0].text.items[0].title # reads JSON inside text
+      - path: content[0].text.items[0].title # parses JSON inside text blocks
         regex: ^Inst
     snapshot: true
     ignore: [structuredContent.at, "content[*].text.at"]
@@ -104,17 +110,19 @@ tests:
     expect_error: true
 ```
 
-- **Conditions:** `equals`, `contains`, `regex` and `exists`. Paths use dots, `[0]` and `["odd.key"]`; `[*]` works in `ignore` only.
-- **Errors:** `expect_error` accepts both `isError: true` and JSON-RPC errors. Assert on the latter with `error.code` and `error.message`.
-- **Snapshots:** `ignore` masks values that change on every run. A failing test never overwrites its snapshot.
+Details on writing assertions:
 
-Only stdio servers are supported. Checks call your tools for real, so point the server at test data.
+- Supported matchers are `equals`, `contains`, `regex`, and `exists`. Paths support dot notation, array indexes like `[0]`, and quoted keys like `["odd.key"]`. Wildcard `[*]` is supported in `ignore` only.
+- Setting `expect_error: true` accepts both MCP tool errors (`isError: true`) and JSON-RPC protocol errors. You can assert on protocol errors using `error.code` and `error.message`.
+- Use `ignore` to mask timestamps, IDs, or other dynamic fields in snapshots. A failing test never overwrites its snapshot file.
+
+`mcp-check` supports stdio servers only. Because it executes your tools for real, point the server at test fixtures or a local database rather than production data.
 
 ## Development
 
 ```sh
-make check   # fmt, vet, lint, race tests, build (Go 1.24+)
-make demo    # check the bundled mock server
+make check   # runs fmt, vet, lint, race tests, and build
+make demo    # runs mcp-check against the bundled mock server
 ```
 
 License: [MIT](LICENSE).
