@@ -4,9 +4,22 @@
 
 `mcp-check` runs contract tests against stdio [MCP](https://modelcontextprotocol.io) servers in CI. It catches broken tool schemas, token bloat, slow handshakes, and regression bugs in pull requests without calling an LLM or spending API credits.
 
+- **Token budgets:** tool definitions take up context in every session. Set a limit per tool or for the whole server, and a pull request that exceeds it fails.
+- **Made for CI:** one binary or a GitHub Action, with exit codes, JSON output, and snapshots you commit and review like code.
+
 ## Install
 
-Requires Go 1.24 or newer.
+Download a binary for macOS or Linux (`arm64` or `x86_64`) from the [releases page](https://github.com/jdqniel/mcp-check/releases). For example, on an Apple silicon Mac:
+
+```sh
+v=v0.1.0 name=mcp-check-$v-macos-arm64
+curl -fLO "https://github.com/jdqniel/mcp-check/releases/download/$v/$name.tar.gz"
+curl -fLO "https://github.com/jdqniel/mcp-check/releases/download/$v/$name.tar.gz.sha256"
+shasum -a 256 -c "$name.tar.gz.sha256" && tar -xzf "$name.tar.gz"
+"$name/mcp-check" --version   # then move it to a directory on your PATH
+```
+
+Or build it with Go 1.24 or newer:
 
 ```sh
 go install github.com/jdqniel/mcp-check/cmd/mcp-check@latest
@@ -162,6 +175,9 @@ Each call is printed to stderr as it finishes (`→` client request, `←` serve
 make check     # runs fmt, vet, lint, race tests, and build
 make demo      # runs mcp-check against the bundled mock server
 make demo-tap  # runs mcp-check tap with the live view on :8787
+make dist      # builds the release archives and Homebrew formula into dist/
 ```
+
+Pushing a `vX.Y.Z` tag publishes a release and moves the major tag (`v0`) that the GitHub Action uses. To try the build without publishing, run the Release workflow by hand and download its `dist` artifact. Each release includes `mcp-check.rb`, a Homebrew formula ready to copy into a tap.
 
 License: [MIT](LICENSE).
