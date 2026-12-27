@@ -1,7 +1,7 @@
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null)
+VERSION ?= $(shell git describe --tags --match 'v*.*.*' --always --dirty 2>/dev/null)
 LDFLAGS := -s -w -X github.com/jdqniel/mcp-check/internal/cli.Version=$(VERSION)
 
-.PHONY: build test lint check demo demo-tap
+.PHONY: build test lint check demo demo-tap dist
 
 build: ## Build bin/mcp-check
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mcp-check ./cmd/mcp-check
@@ -16,6 +16,9 @@ lint: ## Check formatting and run static analysis
 	else echo "golangci-lint not installed, skipped (CI runs it)"; fi
 
 check: lint test build ## Run before every commit
+
+dist: ## Build the release archives and Homebrew formula into dist/
+	scripts/build-release.sh "$(VERSION)" dist
 
 demo: build ## Check the mock server
 	bin/mcp-check run -c examples/mock/mcp-check.yaml
