@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jdqniel/mcp-check/internal/jsonrpc"
 	"github.com/jdqniel/mcp-check/internal/tokens"
 )
 
@@ -39,22 +40,11 @@ type Config struct {
 	Version string // reported in clientInfo
 }
 
-// RPCError is a JSON-RPC error response.
-type RPCError struct {
-	Code    int             `json:"code"`
-	Message string          `json:"message"`
-	Data    json.RawMessage `json:"data,omitempty"`
-}
-
-func (e *RPCError) Error() string { return fmt.Sprintf("rpc error %d: %s", e.Code, e.Message) }
-
+// message adds the version member, which only the client checks: the tap reports
+// on servers that leave it out.
 type message struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method,omitempty"`
-	Params  any             `json:"params,omitempty"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *RPCError       `json:"error,omitempty"`
+	JSONRPC string `json:"jsonrpc"`
+	jsonrpc.Message
 }
 
 // Client is a running server and the connection to it.
@@ -215,17 +205,17 @@ func (c *Client) receive(line []byte) {
 // answer replies to server-initiated requests. No client capabilities are
 // declared, so only ping is supported.
 func (c *Client) answer(req message) {
-	reply := message{JSONRPC: "2.0", ID: req.ID}
+	reply := jsonrpc.Message{ID: req.ID}
 	if req.Method == "ping" {
 		reply.Result = json.RawMessage(`{}`)
 	} else {
-		reply.Error = &RPCError{Code: -32601, Message: "Method not found: " + req.Method}
+		reply.Error = &jsonrpc.Error{Code: -32601, Message: "Method not found: " + req.Method}
 	}
 	go func() { _ = c.send(context.Background(), reply) }()
 }
 
-func (c *Client) send(ctx context.Context, m message) error {
-	b, err := json.Marshal(m)
+func (c *Client) send(ctx context.Context, m jsonrpc.Message) error {
+	b, err := json.Marshal(message{JSONRPC: "2.0", Message: m})
 	if err != nil {
 		return err
 	}
@@ -240,11 +230,27 @@ func (c *Client) send(ctx context.Context, m message) error {
 }
 
 func (c *Client) notify(ctx context.Context, method string, params any) error {
-	return c.send(ctx, message{JSONRPC: "2.0", Method: method, Params: params})
+	raw, err := encodeParams(params)
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, jsonrpc.Message{Method: method, Params: raw})
+}
+
+// encodeParams leaves nil params out of the message instead of sending null.
+func encodeParams(params any) (json.RawMessage, error) {
+	if params == nil {
+		return nil, nil
+	}
+	return json.Marshal(params)
 }
 
 // call sends a request and waits for its response, up to the timeout.
 func (c *Client) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	rawParams, err := encodeParams(params)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	reply := make(chan message, 1)
@@ -254,8 +260,8 @@ func (c *Client) call(ctx context.Context, method string, params any) (json.RawM
 	c.pending[id] = reply
 	c.mu.Unlock()
 
-	err := c.send(ctx, message{
-		JSONRPC: "2.0", ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: params,
+	err = c.send(ctx, jsonrpc.Message{
+		ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: rawParams,
 	})
 	if err == nil {
 		select {

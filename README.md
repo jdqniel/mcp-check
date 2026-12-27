@@ -19,6 +19,7 @@ mcp-check inspect -- node dist/server.js   # inspect tools, token cost, and late
 mcp-check init -- node dist/server.js      # generate mcp-check.yaml
 mcp-check run --update-snapshots           # record a baseline and commit .mcp-check/
 mcp-check run                              # verify against the baseline
+mcp-check tap -- node dist/server.js       # watch live traffic from a real client
 ```
 
 Example output when a pull request introduces breaking schema changes:
@@ -118,11 +119,49 @@ Details on writing assertions:
 
 `mcp-check` supports stdio servers only. Because it executes your tools for real, point the server at test fixtures or a local database rather than production data.
 
+## Watching live traffic: `mcp-check tap`
+
+`run` tests a server on its own. `tap` sits between a real client and the server and shows each JSON-RPC call with its latency, size and errors, plus the token cost of every tool. It forwards bytes unmodified and mirrors signals, stderr, and the exit code.
+
+![Live view: token cost per tool and recent calls with latency and errors](docs/live-view.png)
+
+Put it in front of the server command in your MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "everything": {
+      "command": "mcp-check",
+      "args": ["tap", "--log", "/tmp/everything.jsonl", "--ui", ":8787", "--",
+               "npx", "-y", "@modelcontextprotocol/server-everything"]
+    }
+  }
+}
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--log <file>` | Append a JSONL trace (created with mode `0600`) |
+| `--ui <addr>` | Serve a live view (`:8787` binds loopback; give a host to expose it) |
+| `--payloads` | Record params and results in the trace. Off by default because they may contain secrets |
+| `--quiet` | Do not print calls to stderr |
+
+Each call is printed to stderr as it finishes (`→` client request, `←` server request):
+
+```
+[mcp-check] → tools/call search_docs           ok           159ms     110B
+[mcp-check] → tools/call update_index          tool_error   0.4ms     119B  index unavailable: update_index
+[mcp-check] 7 calls, 2 errors, p95 159ms, 4 tools ≈ 447 tokens
+```
+
+`mcp-check tap report trace.jsonl` summarizes a trace: slowest tools, heaviest definitions, tools never called, and errors. It accepts `--top <n>` and `--json`. If inspection cannot keep up with traffic, `tap` drops inspection events and reports how many, rather than slowing the server down.
+
 ## Development
 
 ```sh
-make check   # runs fmt, vet, lint, race tests, and build
-make demo    # runs mcp-check against the bundled mock server
+make check     # runs fmt, vet, lint, race tests, and build
+make demo      # runs mcp-check against the bundled mock server
+make demo-tap  # runs mcp-check tap with the live view on :8787
 ```
 
 License: [MIT](LICENSE).

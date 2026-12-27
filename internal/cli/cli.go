@@ -39,6 +39,7 @@ Usage:
   mcp-check run [-c file] [--json] [--update-snapshots]         run every check
   mcp-check inspect [--json] [--timeout 30s] -- <command> [args...]
                                                                 show tools and their token cost
+  mcp-check tap [flags] -- <command> [args...]                  watch live traffic, see "tap --help"
   mcp-check --version
 
 Flags:
@@ -52,10 +53,13 @@ Exit codes: 0 all checks passed, 1 a check failed, 2 bad usage or config.
 `
 
 // Main runs mcp-check and returns the process exit code.
-func Main(args []string, stdout, stderr io.Writer) int {
+func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = io.WriteString(stderr, usage)
 		return exitUsage
+	}
+	if args[0] == "tap" {
+		return runTap(args[1:], stdin, stdout, stderr)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

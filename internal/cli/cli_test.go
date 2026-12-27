@@ -22,7 +22,7 @@ func TestMain(m *testing.M) {
 
 func exec(args ...string) (code int, stdout, stderr string) {
 	var out, err bytes.Buffer
-	code = Main(args, &out, &err)
+	code = Main(args, strings.NewReader(""), &out, &err)
 	return code, out.String(), err.String()
 }
 
