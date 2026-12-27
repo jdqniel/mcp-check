@@ -14,6 +14,7 @@ import (
 	"github.com/jdqniel/mcp-check/internal/client"
 	"github.com/jdqniel/mcp-check/internal/config"
 	"github.com/jdqniel/mcp-check/internal/jsonpath"
+	"github.com/jdqniel/mcp-check/internal/jsonrpc"
 	"github.com/jdqniel/mcp-check/internal/schema"
 	"github.com/jdqniel/mcp-check/internal/tokens"
 )
@@ -279,7 +280,7 @@ func (r *runner) test(ctx context.Context, t config.Test) Result {
 	raw, elapsed, err := r.server.CallTool(ctx, t.Tool, t.ArgsJSON)
 	res.Summary = fmt.Sprintf("%.0fms", millis(elapsed))
 
-	var rpcErr *client.RPCError
+	var rpcErr *jsonrpc.Error
 	if errors.As(err, &rpcErr) {
 		// Give assertions and snapshots a document to look at.
 		raw, err = json.Marshal(map[string]any{"error": rpcErr})
