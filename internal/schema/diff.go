@@ -79,6 +79,10 @@ func (d *differ) compare(path string, before, after any, depth int) {
 		}
 	}
 
+	if n["additionalProperties"] == false && o["additionalProperties"] != false && acceptsObjects(oldTypes) {
+		d.breaks("%s no longer accepts extra fields", what)
+	}
+
 	oldProps, _ := o["properties"].(map[string]any)
 	newProps, _ := n["properties"].(map[string]any)
 	oldRequired, newRequired := stringSet(o["required"]), stringSet(n["required"])
@@ -236,6 +240,13 @@ func typeOf(v any) string {
 		}
 		return "integer"
 	}
+}
+
+// acceptsObjects reports whether a type set allows objects; nil means any type.
+// additionalProperties has no effect on schemas that accept no objects.
+func acceptsObjects(set map[string]any) bool {
+	_, ok := set["object"]
+	return set == nil || ok
 }
 
 func covers(wide, narrow map[string]any) bool {
